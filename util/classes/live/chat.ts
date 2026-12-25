@@ -80,6 +80,7 @@ export class Messenger {
   private readonly history = el('chatHistory');
   private readonly log = el('chatLog');
   private readonly status = el('chatStatus');
+  private readonly soundButton = el<HTMLButtonElement>('chatSound');
   private me?: User;
   private peer?: Contact;
   private events?: EventSource;
@@ -94,20 +95,14 @@ export class Messenger {
   private sending = false;
   private drafts = new Map<number, string>();
   private audio?: AudioContext;
+  private lastPing = -Infinity;
+  private lastIncomingId = 0;
 
   init() {
-    // Unlock notification audio on a user gesture, before a message arrives.
-    const unlock = () => {
-      if (!globalThis.AudioContext || this.audio?.state === 'running') return;
-      try {
-        this.audio ??= new AudioContext();
-        void this.audio.resume().catch(() => {});
-      } catch {
-        // Audio can be unavailable even when messaging works.
-      }
-    };
+    const unlock = () => void this.unlockAudio();
     document.addEventListener('pointerup', unlock, true);
     document.addEventListener('keydown', unlock, true);
+    this.soundButton.onclick = () => void this.notify();
     this.win.addEventListener('window:open', () => {
       if (!this.me || this.events?.readyState === EventSource.CLOSED)
         void this.connect();
@@ -152,20 +147,44 @@ export class Messenger {
     void this.connect();
   }
 
-  private notify() {
-    const ctx = this.audio;
-    if (ctx?.state !== 'running') return;
-    const now = ctx.currentTime;
+  private async unlockAudio() {
+    if (this.audio?.state === 'running') return this.audio;
+    try {
+      if (!this.audio || this.audio.state === 'closed') {
+        this.audio = new AudioContext();
+      }
+      const ctx = this.audio;
+      if (ctx.state !== 'running') {
+        this.soundButton.textContent = 'Enable sound';
+        await ctx.resume();
+      }
+      if (ctx !== this.audio || ctx.state !== 'running') return;
+      this.soundButton.textContent = 'Test sound';
+      return ctx;
+    } catch {
+      this.soundButton.textContent = 'Enable sound';
+    }
+  }
+
+  private async notify() {
+    const requested = performance.now();
+    const ctx = await this.unlockAudio();
+    // A blocked resume can finish much later, on the next user gesture.
+    if (!ctx || performance.now() - requested > 1500) return;
+    if (requested - this.lastPing < 300) return;
+    this.lastPing = requested;
+    const now = ctx.currentTime + 0.025;
     const ping = ctx.createOscillator();
     const volume = ctx.createGain();
     ping.frequency.setValueAtTime(620, now);
     ping.frequency.exponentialRampToValueAtTime(1040, now + 0.055);
     volume.gain.setValueAtTime(0, now);
-    volume.gain.linearRampToValueAtTime(0.09, now + 0.008);
-    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    volume.gain.linearRampToValueAtTime(0.2, now + 0.008);
+    volume.gain.exponentialRampToValueAtTime(0.09, now + 0.12);
+    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
     ping.connect(volume).connect(ctx.destination);
     ping.start(now);
-    ping.stop(now + 0.25);
+    ping.stop(now + 0.36);
   }
 
   private controls() {
@@ -191,6 +210,7 @@ export class Messenger {
         : startSession());
       if (this.me && this.me.uin !== me.uin) {
         this.peer = undefined;
+        this.lastIncomingId = 0;
         this.log.replaceChildren();
         this.text.value = '';
         this.drafts.clear();
@@ -221,8 +241,8 @@ export class Messenger {
           void this.directory();
           return;
         }
-        if (peer || this.win.style.display !== 'none') this.refresh(peer);
-        if (incoming) this.notify();
+        if (peer || this.win.style.display !== 'none')
+          this.refresh(peer, incoming);
       };
     } catch {
       this.failed();
@@ -231,10 +251,36 @@ export class Messenger {
     }
   }
 
-  private refresh(peer?: number) {
+  private refresh(peer?: number, incoming?: boolean) {
     if (!this.me) return;
-    if (peer && peer === this.peer?.uin && this.win.style.display !== 'none')
-      void this.load();
+    if (peer) {
+      const visible =
+        peer === this.peer?.uin && this.win.style.display !== 'none';
+      if (incoming) void this.notify();
+      // Earlier servers sent just {peer} for both directions. Share the
+      // history request with the open thread and check who sent the message.
+      if (visible || incoming === undefined) {
+        const page = api<HistoryPage>('messages/' + peer);
+        if (visible) void this.load(false, page);
+        if (incoming === undefined) {
+          const me = this.me.uin;
+          void page.then(
+            ({ messages }) => {
+              const latest = messages.at(-1);
+              if (
+                me !== this.me?.uin ||
+                latest?.sender !== peer ||
+                latest.id <= this.lastIncomingId
+              )
+                return;
+              this.lastIncomingId = latest.id;
+              void this.notify();
+            },
+            () => this.failed(),
+          );
+        }
+      }
+    }
     if (this.refreshTimer) return;
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = 0;
@@ -318,14 +364,15 @@ export class Messenger {
     if (matchMedia('(pointer: fine)').matches) this.text.focus();
   }
 
-  private async load(earlier = false) {
+  private async load(earlier = false, pending?: Promise<HistoryPage>) {
     const peer = this.peer?.uin;
     if (!peer) return;
     const version = ++this.threadVersion;
     try {
-      const page = await api<HistoryPage>(
-        'messages/' + peer + (earlier ? '?before=' + this.first : ''),
-      );
+      const page = await (pending ??
+        api<HistoryPage>(
+          'messages/' + peer + (earlier ? '?before=' + this.first : ''),
+        ));
       if (version !== this.threadVersion || this.peer?.uin !== peer) return;
       this.peer = page.user;
       el('chatPeer').textContent =

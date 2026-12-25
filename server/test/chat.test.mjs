@@ -61,7 +61,7 @@ test('browser sessions, collisions, presence and private delivery', async (t) =>
   assert.ok(streams[1].read().includes('"peer":' + me));
   assert.ok(streams[1].read().includes('"incoming":true'));
   assert.ok(sender.read().includes('"peer":' + bob.uin));
-  assert.ok(!sender.read().includes('"incoming":true'));
+  assert.ok(sender.read().includes('"incoming":false'));
   assert.ok(!streams[3].read().includes('"peer":' + me));
   assert.equal((await c(incoming)).data.messages.length, 0);
   assert.equal((await b(incoming)).data.messages[0].text, 'hello');

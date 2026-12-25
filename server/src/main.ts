@@ -136,7 +136,7 @@ class LiveController {
     if (!text || text.length > 2000 || text.includes('\0'))
       throw new BadRequestException();
     const message = this.store.send(me, peer, text);
-    this.updates.next({ target: me, peer });
+    this.updates.next({ target: me, peer, incoming: false });
     this.updates.next({ target: peer, peer: me, incoming: true });
     return message;
   }

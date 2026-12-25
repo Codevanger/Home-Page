@@ -15,5 +15,5 @@
     "skipLibCheck": true
   },
   "include": ["**/*.ts", "**/*.d.ts"],
-  "exclude": ["node_modules", "resume-source"]
+  "exclude": ["node_modules", "resume-source", "server"]
 }

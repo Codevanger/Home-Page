@@ -116,8 +116,8 @@
               placeholder="Paste the vacancy requirements here"
             ></textarea>
             <p class="resume-hint">
-              With vacancy text, BM25 selects relevant experience and compresses
-              the PDF to two pages.
+              Paste a vacancy to rank relevant experience and fit your resume on
+              two pages.
             </p>
           </div>
           <div class="resume-field">
@@ -153,6 +153,133 @@
           <p class="status-bar-field" id="resumeFooter"></p>
         </div>
       </div>
+
+      <section
+        id="chat"
+        class="window chat-window"
+        style="display: none"
+        role="dialog"
+        aria-labelledby="chatTitle"
+        data-clarity-mask="true"
+      >
+        <div class="title-bar">
+          <div class="title-bar-text" id="chatTitle">Messenger</div>
+          <div class="title-bar-controls">
+            <button aria-label="Minimize"></button
+            ><button aria-label="Close"></button>
+          </div>
+        </div>
+        <div class="window-body">
+          <form id="chatProfile">
+            <label for="chatName">My name</label>
+            <input
+              id="chatName"
+              required
+              maxlength="28"
+              autocomplete="off"
+              disabled
+            />
+            <button disabled id="chatSave">Save</button>
+            <strong id="chatUin"></strong>
+          </form>
+          <div class="chat-panes">
+            <aside>
+              <input
+                id="chatSearch"
+                type="search"
+                aria-label="Search by name or UIN"
+                placeholder="Name or UIN"
+                maxlength="60"
+              />
+              <div class="field-row">
+                <input id="chatOnline" type="checkbox" /><label
+                  for="chatOnline"
+                  id="onlineLabel"
+                  >Online only</label
+                >
+              </div>
+              <div id="chatUsers" class="tree-view"></div>
+            </aside>
+            <div class="chat-thread">
+              <strong id="chatPeer">Select a contact</strong>
+              <div id="chatHistory" class="tree-view">
+                <button id="chatOlder" hidden>Earlier messages</button>
+                <div id="chatLog" role="log" aria-live="polite"></div>
+                <div id="chatIntro">
+                  Find someone by name or UIN to start a private conversation.
+                </div>
+              </div>
+              <form id="chatCompose">
+                <textarea
+                  id="chatText"
+                  aria-label="Message"
+                  rows="2"
+                  maxlength="2000"
+                  placeholder="Type a message"
+                  disabled
+                ></textarea>
+                <button id="chatSend" disabled>Send</button>
+              </form>
+            </div>
+          </div>
+        </div>
+        <div class="status-bar">
+          <p class="status-bar-field" id="chatStatus" role="status">
+            Connecting…
+          </p>
+          <button type="button" id="chatRetry" hidden>Reconnect</button>
+        </div>
+      </section>
+
+      <section
+        id="radio"
+        class="window radio-window"
+        style="display: none"
+        role="dialog"
+        aria-labelledby="radioTitle"
+      >
+        <div class="title-bar">
+          <div class="title-bar-text" id="radioTitle">Vanger Radio</div>
+          <div class="title-bar-controls">
+            <button aria-label="Minimize"></button
+            ><button aria-label="Close"></button>
+          </div>
+        </div>
+        <div class="window-body">
+          <div class="radio-screen">
+            <div class="radio-line">
+              <strong id="radioTrack">VANGER FM</strong
+              ><span id="radioLive">STANDBY</span>
+            </div>
+            <canvas
+              width="600"
+              height="128"
+              id="radioMeter"
+              aria-hidden="true"
+            ></canvas>
+            <div class="radio-line">
+              <span id="radioInfo">Generative radio</span
+              ><span id="radioTime">00:00</span>
+            </div>
+            <progress
+              id="radioPosition"
+              aria-label="Track position"
+              value="0"
+              max="1"
+            ></progress>
+          </div>
+          <div class="radio-controls">
+            <button id="radioPlay" type="button">▶ Play</button>
+            <label for="radioVolume">Volume</label>
+            <input type="range" min="0" max="100" value="45" id="radioVolume" />
+          </div>
+        </div>
+        <div class="status-bar">
+          <p class="status-bar-field" role="status" id="radioStatus">
+            Press Play to join the live broadcast.
+          </p>
+        </div>
+      </section>
 
       <div class="taskbar">
         <button class="pocket-start" id="pocketStart" type="button">

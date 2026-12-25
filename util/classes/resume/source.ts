@@ -6,7 +6,7 @@ export class ResumeSource {
   private static readonly URLS: readonly string[] = [
     'https://api.github.com/repos/Codevanger/Codevanger/contents/resume.json',
     'https://raw.githubusercontent.com/Codevanger/Codevanger/main/resume.json',
-    './resume-source/resume.json',
+    new URL('../../../resume-source/resume.json', import.meta.url).href,
   ];
 
   private promise: Promise<InternalResumeData> | null = null;

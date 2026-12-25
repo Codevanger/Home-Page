@@ -152,7 +152,7 @@ export class ResumeController {
       });
       if (token !== this.sequence) return;
       if (tailored) {
-        this.analytics.event(`resume_bm25_pages_${generated.pages}`);
+        this.analytics.event(`resume_bm25f_pages_${generated.pages}`);
       }
       this.revokePdf();
       this.generated = generated;

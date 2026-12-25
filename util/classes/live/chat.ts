@@ -1,0 +1,390 @@
+import { requiredElement as el } from '../../helpers/dom.ts';
+
+interface User {
+  uin: number;
+  name: string;
+}
+interface Contact extends User {
+  online: number;
+  unread?: number;
+}
+interface Directory {
+  users: Contact[];
+  unread: number;
+  online: number;
+}
+interface Message {
+  id: number;
+  sender: number;
+  text: string;
+  created: number;
+}
+interface HistoryPage {
+  user: Contact;
+  messages: Message[];
+  more: boolean;
+}
+
+async function api<T>(path: string, body?: object): Promise<T> {
+  const response = await fetch('/api/' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: body
+      ? { 'Content-Type': 'application/json', 'X-Home-Page': '1' }
+      : {},
+    body: body && JSON.stringify(body),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok)
+    throw Error(
+      response.status === 429
+        ? 'Too many requests. Try again in a minute.'
+        : 'Connection failed.',
+    );
+  return response.json();
+}
+
+async function startSession() {
+  // A site-specific random salt distinguishes otherwise identical browsers.
+  // Never send raw browser properties or use the digest as a credential.
+  const key = 'hp.chat.footprint';
+  let footprint = localStorage.getItem(key);
+  if (!footprint || !/^[a-f0-9]{64}$/.test(footprint)) {
+    const input = [
+      crypto.randomUUID(),
+      navigator.language,
+      navigator.platform,
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ];
+    const hash = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(JSON.stringify(input)),
+    );
+    footprint = Array.from(new Uint8Array(hash), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+    localStorage.setItem(key, footprint);
+  }
+  return api<User>('session', { footprint });
+}
+
+export class Messenger {
+  private readonly win = el('chat');
+  private readonly name = el<HTMLInputElement>('chatName');
+  private readonly save = el<HTMLButtonElement>('chatSave');
+  private readonly query = el<HTMLInputElement>('chatSearch');
+  private readonly onlyOnline = el<HTMLInputElement>('chatOnline');
+  private readonly text = el<HTMLTextAreaElement>('chatText');
+  private readonly send = el<HTMLButtonElement>('chatSend');
+  private readonly older = el<HTMLButtonElement>('chatOlder');
+  private readonly history = el('chatHistory');
+  private readonly log = el('chatLog');
+  private readonly status = el('chatStatus');
+  private me?: User;
+  private peer?: Contact;
+  private events?: EventSource;
+  private listVersion = 0;
+  private threadVersion = 0;
+  private refreshTimer = 0;
+  private searchTimer = 0;
+  private first = 0;
+  private last = 0;
+  private read = 0;
+  private connecting = false;
+  private sending = false;
+  private drafts = new Map<number, string>();
+
+  init() {
+    this.win.addEventListener('window:open', () => {
+      if (!this.me || this.events?.readyState === EventSource.CLOSED)
+        void this.connect();
+      else this.refresh();
+    });
+    globalThis.addEventListener('online', () => {
+      if (!this.me || this.events?.readyState === EventSource.CLOSED)
+        void this.connect();
+    });
+    this.win.addEventListener('window:focus', () => this.markRead());
+    document.addEventListener('visibilitychange', () => this.markRead());
+    globalThis.addEventListener('pagehide', () => this.events?.close());
+    globalThis.addEventListener('pageshow', (event) => {
+      if (event.persisted) void this.connect();
+    });
+    el('chatRetry').onclick = () => void this.connect();
+    el('chatProfile').onsubmit = (event) => {
+      event.preventDefault();
+      void this.rename();
+    };
+    this.query.oninput = () => {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = setTimeout(() => void this.directory(), 180);
+    };
+    this.onlyOnline.onchange = () => void this.directory();
+    this.older.onclick = () => void this.load(true);
+    this.text.oninput = () => this.controls();
+    this.text.onkeydown = (event) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        void this.submit();
+      }
+    };
+    el('chatCompose').onsubmit = (event) => {
+      event.preventDefault();
+      void this.submit();
+    };
+    void this.connect();
+  }
+
+  private controls() {
+    this.text.disabled = !this.me || !this.peer;
+    this.send.disabled =
+      this.text.disabled || this.sending || !this.text.value.trim();
+  }
+
+  private failed(message = 'Messenger unavailable.') {
+    this.status.textContent = message;
+    el('chatRetry').hidden = false;
+  }
+
+  private async connect() {
+    if (this.connecting) return;
+    this.connecting = true;
+    this.events?.close();
+    el('chatRetry').hidden = true;
+    this.status.textContent = 'Connecting…';
+    try {
+      const me = await (navigator.locks
+        ? navigator.locks.request('hp.chat', startSession)
+        : startSession());
+      if (this.me && this.me.uin !== me.uin) {
+        this.peer = undefined;
+        this.log.replaceChildren();
+        this.text.value = '';
+        this.drafts.clear();
+        el('chatPeer').textContent = 'Select a contact';
+        this.older.hidden = true;
+      }
+      this.me = me;
+      this.name.value = me.name;
+      this.name.disabled = this.save.disabled = false;
+      el('chatUin').textContent = 'UIN ' + me.uin;
+      this.controls();
+      const events = new EventSource('/api/events');
+      this.events = events;
+      events.onopen = () => {
+        this.status.textContent = 'Connected';
+        el('chatRetry').hidden = true;
+        this.refresh();
+      };
+      events.onerror = () =>
+        this.failed(
+          events.readyState === EventSource.CLOSED
+            ? 'Session ended.'
+            : 'Reconnecting…',
+        );
+      events.onmessage = (event) => {
+        const { peer, read } = JSON.parse(event.data);
+        if (read) {
+          void this.directory();
+          return;
+        }
+        if (peer || this.win.style.display !== 'none') this.refresh(peer);
+      };
+    } catch {
+      this.failed();
+    } finally {
+      this.connecting = false;
+    }
+  }
+
+  private refresh(peer?: number) {
+    if (!this.me) return;
+    if (peer && peer === this.peer?.uin && this.win.style.display !== 'none')
+      void this.load();
+    if (this.refreshTimer) return;
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = 0;
+      void this.directory();
+      if (!peer && this.peer && this.win.style.display !== 'none')
+        void this.load();
+    }, 100);
+  }
+
+  private async rename() {
+    this.save.disabled = true;
+    try {
+      this.me = await api<User>('profile', { name: this.name.value });
+      this.name.value = this.me.name;
+      this.status.textContent = 'Name saved';
+    } catch {
+      this.status.textContent =
+        'Use 1–28 letters, numbers, spaces or . _ - and apostrophes.';
+    } finally {
+      this.save.disabled = false;
+    }
+  }
+
+  private async directory() {
+    if (!this.me) return;
+    const version = ++this.listVersion;
+    const params = new URLSearchParams({
+      q: this.query.value,
+      online: this.onlyOnline.checked ? '1' : '0',
+    });
+    try {
+      const data = await api<Directory>('users?' + params);
+      if (version !== this.listVersion) return;
+      el('onlineLabel').textContent = 'Online only (' + data.online + ')';
+      el('background').classList.toggle('has-unread', data.unread > 0);
+      el('chatTitle').textContent = data.unread
+        ? 'Messenger (' + data.unread + ')'
+        : 'Messenger';
+      const list = el('chatUsers');
+      list.replaceChildren();
+      if (!data.users.length) list.textContent = 'No contacts found.';
+      for (const user of data.users) {
+        const row = document.createElement('button');
+        const label = document.createElement('strong');
+        label.textContent =
+          user.name + (user.unread ? ' (' + user.unread + ')' : '');
+        const detail = document.createElement('span');
+        detail.textContent =
+          user.uin + (user.online ? ' · Online' : ' · Offline');
+        row.type = 'button';
+        row.dataset.uin = String(user.uin);
+        row.setAttribute('aria-pressed', String(user.uin === this.peer?.uin));
+        row.classList.toggle('online', Boolean(user.online));
+        row.append(label, detail);
+        row.onclick = () => this.select(user);
+        list.append(row);
+      }
+    } catch {
+      if (version === this.listVersion) this.failed();
+    }
+  }
+
+  private select(user: Contact) {
+    if (this.peer?.uin === user.uin) return;
+    if (this.peer) this.drafts.set(this.peer.uin, this.text.value);
+    this.peer = user;
+    for (const row of el('chatUsers').querySelectorAll('button'))
+      row.setAttribute(
+        'aria-pressed',
+        String(row.dataset.uin === String(user.uin)),
+      );
+    this.text.value = this.drafts.get(user.uin) || '';
+    this.log.replaceChildren();
+    this.first = this.last = this.read = 0;
+    this.older.hidden = true;
+    el('chatPeer').textContent = user.name + ' · ' + user.uin;
+    el('chatIntro').textContent = 'Loading…';
+    el('chatIntro').hidden = false;
+    this.controls();
+    void this.load();
+    if (matchMedia('(pointer: fine)').matches) this.text.focus();
+  }
+
+  private async load(earlier = false) {
+    const peer = this.peer?.uin;
+    if (!peer) return;
+    const version = ++this.threadVersion;
+    try {
+      const page = await api<HistoryPage>(
+        'messages/' + peer + (earlier ? '?before=' + this.first : ''),
+      );
+      if (version !== this.threadVersion || this.peer?.uin !== peer) return;
+      this.peer = page.user;
+      el('chatPeer').textContent =
+        page.user.name +
+        ' · ' +
+        peer +
+        (page.user.online ? ' · Online' : ' · Offline');
+      const height = this.history.scrollHeight;
+      const bottom =
+        height - this.history.scrollTop - this.history.clientHeight < 35;
+      const fragment = document.createDocumentFragment();
+      // A long disconnect may leave a gap between the last two pages.
+      if (
+        !earlier &&
+        page.more &&
+        page.messages[0]?.id > this.last &&
+        this.last
+      ) {
+        this.log.replaceChildren();
+        this.first = this.last = 0;
+      }
+      if (!this.first || earlier) {
+        this.first = page.messages[0]?.id || 0;
+        this.older.hidden = !page.more;
+      }
+      for (const message of page.messages) {
+        if (!earlier && message.id <= this.last) continue;
+        const line = document.createElement('p');
+        const heading = document.createElement('b');
+        line.classList.toggle('mine', message.sender === this.me?.uin);
+        heading.textContent =
+          (message.sender === this.me?.uin ? 'Me' : page.user.name) +
+          ' · ' +
+          new Date(message.created).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+        line.append(heading, document.createTextNode(message.text));
+        fragment.append(line);
+        this.last = Math.max(this.last, message.id);
+      }
+      el('chatIntro').hidden = Boolean(this.last);
+      el('chatIntro').textContent = 'No messages yet.';
+      if (earlier) {
+        this.log.prepend(fragment);
+        this.history.scrollTop += this.history.scrollHeight - height;
+      } else {
+        this.log.append(fragment);
+        if (bottom || page.messages.at(-1)?.sender === this.me?.uin)
+          this.history.scrollTop = this.history.scrollHeight;
+      }
+      this.markRead();
+    } catch {
+      if (version === this.threadVersion) this.failed();
+    }
+  }
+
+  private markRead() {
+    const peer = this.peer?.uin;
+    if (
+      !peer ||
+      this.last <= this.read ||
+      document.hidden ||
+      !this.win.classList.contains('active')
+    )
+      return;
+    const through = this.last;
+    this.read = through;
+    void api('messages/' + peer + '/read', { through }).catch(() => {
+      if (this.peer?.uin === peer) this.read = 0;
+    });
+  }
+
+  private async submit() {
+    const peer = this.peer?.uin;
+    const text = this.text.value;
+    if (!peer || !text.trim() || this.sending) return;
+    this.sending = true;
+    this.controls();
+    try {
+      await api('messages/' + peer, { text });
+      if (this.drafts.get(peer) === text) this.drafts.delete(peer);
+      if (this.peer?.uin === peer) {
+        if (this.text.value === text) this.text.value = '';
+        this.text.focus();
+        await this.load();
+      }
+      this.status.textContent = 'Sent';
+    } catch (error) {
+      this.failed(error instanceof Error ? error.message : 'Message not sent.');
+    } finally {
+      this.sending = false;
+      this.controls();
+    }
+  }
+}

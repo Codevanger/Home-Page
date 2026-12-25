@@ -8,3 +8,5 @@ dist/
 *.css
 *.css.map
 .vs/
+server/data/
+*.sqlite*

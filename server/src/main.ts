@@ -45,6 +45,7 @@ class LiveController {
     target?: number;
     peer?: number;
     read?: boolean;
+    incoming?: boolean;
   }>();
 
   constructor(private readonly store: Store) {}
@@ -136,7 +137,7 @@ class LiveController {
       throw new BadRequestException();
     const message = this.store.send(me, peer, text);
     this.updates.next({ target: me, peer });
-    this.updates.next({ target: peer, peer: me });
+    this.updates.next({ target: peer, peer: me, incoming: true });
     return message;
   }
 
@@ -157,8 +158,8 @@ class LiveController {
     const me = this.me(req);
     return new Observable((client) => {
       this.store.presence(me, true);
-      const sub = this.updates.subscribe(({ target, peer, read }) => {
-        if (!target || target === me) client.next({ data: { peer, read } });
+      const sub = this.updates.subscribe(({ target, ...data }) => {
+        if (!target || target === me) client.next({ data });
       });
       this.updates.next({});
       const ping = setInterval(

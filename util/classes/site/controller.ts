@@ -23,7 +23,7 @@ const WINDOW_CONFIGS: readonly WindowConfig[] = [
     icon: new URL('../../../icons/resume.svg', import.meta.url).href,
     closable: true,
     minimizable: true,
-    visible: false,
+    visible: true,
   },
   {
     id: 'aboutMe',
@@ -107,9 +107,7 @@ export class SiteController {
     icons.init();
     new Messenger().init();
     new Radio().init();
-    if (globalThis.matchMedia('(max-width: 43.75rem)').matches) {
-      manager.focus('aboutMe');
-    }
+    manager.focus('resume');
     const extra = await this.experience.createWindows(background);
     manager.register(extra);
     icons.add(extra);

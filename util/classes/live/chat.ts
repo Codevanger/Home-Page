@@ -93,8 +93,21 @@ export class Messenger {
   private connecting = false;
   private sending = false;
   private drafts = new Map<number, string>();
+  private audio?: AudioContext;
 
   init() {
+    // Unlock notification audio on a user gesture, before a message arrives.
+    const unlock = () => {
+      if (!globalThis.AudioContext || this.audio?.state === 'running') return;
+      try {
+        this.audio ??= new AudioContext();
+        void this.audio.resume().catch(() => {});
+      } catch {
+        // Audio can be unavailable even when messaging works.
+      }
+    };
+    document.addEventListener('pointerup', unlock, true);
+    document.addEventListener('keydown', unlock, true);
     this.win.addEventListener('window:open', () => {
       if (!this.me || this.events?.readyState === EventSource.CLOSED)
         void this.connect();
@@ -106,7 +119,11 @@ export class Messenger {
     });
     this.win.addEventListener('window:focus', () => this.markRead());
     document.addEventListener('visibilitychange', () => this.markRead());
-    globalThis.addEventListener('pagehide', () => this.events?.close());
+    globalThis.addEventListener('pagehide', () => {
+      this.events?.close();
+      void this.audio?.close();
+      this.audio = undefined;
+    });
     globalThis.addEventListener('pageshow', (event) => {
       if (event.persisted) void this.connect();
     });
@@ -133,6 +150,22 @@ export class Messenger {
       void this.submit();
     };
     void this.connect();
+  }
+
+  private notify() {
+    const ctx = this.audio;
+    if (ctx?.state !== 'running') return;
+    const now = ctx.currentTime;
+    const ping = ctx.createOscillator();
+    const volume = ctx.createGain();
+    ping.frequency.setValueAtTime(620, now);
+    ping.frequency.exponentialRampToValueAtTime(1040, now + 0.055);
+    volume.gain.setValueAtTime(0, now);
+    volume.gain.linearRampToValueAtTime(0.09, now + 0.008);
+    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    ping.connect(volume).connect(ctx.destination);
+    ping.start(now);
+    ping.stop(now + 0.25);
   }
 
   private controls() {
@@ -183,12 +216,13 @@ export class Messenger {
             : 'Reconnecting…',
         );
       events.onmessage = (event) => {
-        const { peer, read } = JSON.parse(event.data);
+        const { peer, read, incoming } = JSON.parse(event.data);
         if (read) {
           void this.directory();
           return;
         }
         if (peer || this.win.style.display !== 'none') this.refresh(peer);
+        if (incoming) this.notify();
       };
     } catch {
       this.failed();

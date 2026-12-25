@@ -42,7 +42,8 @@ test('browser sessions, collisions, presence and private delivery', async (t) =>
     'Игорь',
   );
   const first = await b('/api/events');
-  streams.push(first, await b('/api/events'), await c('/api/events'));
+  const sender = await a('/api/events');
+  streams.push(first, await b('/api/events'), sender, await c('/api/events'));
   assert.equal((await a('/api/users?online=1')).data.online, 2);
   first.close();
   await new Promise((resolve) => setImmediate(resolve));
@@ -58,12 +59,16 @@ test('browser sessions, collisions, presence and private delivery', async (t) =>
   );
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(streams[1].read().includes('"peer":' + me));
-  assert.ok(!streams[2].read().includes('"peer":' + me));
+  assert.ok(streams[1].read().includes('"incoming":true'));
+  assert.ok(sender.read().includes('"peer":' + bob.uin));
+  assert.ok(!sender.read().includes('"incoming":true'));
+  assert.ok(!streams[3].read().includes('"peer":' + me));
   assert.equal((await c(incoming)).data.messages.length, 0);
   assert.equal((await b(incoming)).data.messages[0].text, 'hello');
   assert.equal((await b('/api/users')).data.unread, 1);
   await b(incoming + '/read', { through: 1 });
   assert.equal((await b('/api/users')).data.unread, 0);
+  assert.equal(streams[1].read().match(/"incoming":true/g)?.length, 1);
   for (let i = 0; i < 50; i++) await a(outgoing, { text: 'message ' + i });
   const page = (await b(incoming)).data;
   assert.equal(page.messages.length, 50);

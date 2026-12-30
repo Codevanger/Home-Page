@@ -4,12 +4,201 @@
     <title>CodeVanger Homepage</title>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/cv.svg" />
+    <style>
+      #boot {
+        display: none;
+      }
+      html.booting {
+        background: #000;
+      }
+      .booting #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: grid;
+        place-items: center;
+        background: #000;
+        color: #eee;
+        font:
+          clamp(10px, 2.5vh, 19px) Arial,
+          sans-serif;
+        transition: opacity 600ms ease-in-out;
+      }
+      .booting #boot.leaving {
+        opacity: 0;
+      }
+      #boot svg {
+        width: min(100vw, 66.6667vh);
+        height: 100%;
+        position: absolute;
+        fill: currentColor;
+        font-family: Arial, sans-serif;
+      }
+      #boot .boot-credit {
+        position: absolute;
+        bottom: 3%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.6em;
+        font-size: clamp(11px, min(3.6vw, 2.5vh), 19px);
+        line-height: 1;
+      }
+      #boot .publisher {
+        width: clamp(36px, 9vmin, 90px);
+        filter: invert(1);
+      }
+      #boot .blocks {
+        animation: boot-sweep 1.15s steps(18, end) infinite;
+      }
+      @keyframes boot-sweep {
+        from {
+          transform: translateX(-24px);
+        }
+        to {
+          transform: translateX(120px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot .blocks {
+          animation: none;
+          transform: translateX(48px);
+        }
+        .booting #boot {
+          transition: none;
+        }
+      }
+    </style>
+    <script>
+      (() => {
+        const key = 'codevanger:booted';
+        try {
+          const url = new URL(location.href);
+          if (url.searchParams.get('boot') === '1') {
+            url.searchParams.delete('boot');
+            history.replaceState(history.state, '', url);
+          } else if (localStorage.getItem(key) === '1') return;
+        } catch {
+          /* Storage is disabled. */
+        }
+        const root = document.documentElement;
+        root.classList.add('booting');
+        const ready = new Promise((resolve) =>
+          window.addEventListener('desktop-ready', resolve, { once: true }),
+        );
+        window.addEventListener(
+          'DOMContentLoaded',
+          async () => {
+            const boot = document.getElementById('boot');
+            const desktop = document.getElementById('background');
+            desktop.inert = true;
+            const delay = (ms) =>
+              new Promise((resolve) => setTimeout(resolve, ms));
+            await Promise.all([
+              delay(1000),
+              ready,
+              new Promise((resolve) =>
+                window.addEventListener('load', resolve, { once: true }),
+              ),
+            ]);
+            await Promise.allSettled([
+              document.fonts.ready,
+              ...Array.from(document.images, (image) => image.decode()),
+            ]);
+            boot.classList.add('leaving');
+            await Promise.allSettled(
+              boot.getAnimations().map((animation) => animation.finished),
+            );
+            desktop.inert = false;
+            root.classList.remove('booting');
+            boot.remove();
+            try {
+              localStorage.setItem(key, '1');
+            } catch {
+              /* Private browsing. */
+            }
+          },
+          { once: true },
+        );
+      })();
+    </script>
     <link rel="stylesheet" href="https://unpkg.com/xp.css@0.2.6" />
     <link rel="stylesheet" href="./styles/main.scss" />
     <script type="module" src="./script.ts"></script>
   </head>
 
   <body>
+    <div id="boot" role="status" aria-label="Loading CodeVanger">
+      <svg viewBox="0 0 320 480" aria-hidden="true">
+        <defs>
+          <linearGradient id="xp-blue" x2="0" y2="1">
+            <stop stop-color="#3758ae" />
+            <stop offset=".26" stop-color="#a1bafb" />
+            <stop offset=".55" stop-color="#637fe9" />
+            <stop offset="1" stop-color="#2645ae" />
+          </linearGradient>
+          <clipPath id="xp-track">
+            <rect x="101" y="354" width="119" height="9" />
+          </clipPath>
+        </defs>
+        <image href="/cv.svg" x="90.5" y="84" width="139" height="139" />
+        <text
+          x="37.5"
+          y="226"
+          font-size="17"
+          textLength="73"
+          lengthAdjust="spacingAndGlyphs"
+        >
+          Microsoft
+        </text>
+        <text x="111.5" y="222" font-size="9">®</text>
+        <text
+          x="36.5"
+          y="268"
+          font-size="52"
+          font-weight="bold"
+          letter-spacing="-2.6"
+          textLength="205"
+          lengthAdjust="spacingAndGlyphs"
+        >
+          Windows
+        </text>
+        <text x="240.5" y="244" font-size="9">®</text>
+        <text
+          x="247.5"
+          y="250"
+          font-size="34"
+          fill="#ff731c"
+          letter-spacing="-1.7"
+          textLength="36"
+          lengthAdjust="spacingAndGlyphs"
+        >
+          xp
+        </text>
+        <rect
+          x="97.5"
+          y="351.5"
+          width="125"
+          height="14"
+          rx="4"
+          fill="none"
+          stroke="#aaa"
+          stroke-width="1.5"
+        />
+        <g clip-path="url(#xp-track)">
+          <g class="blocks" fill="url(#xp-blue)">
+            <rect x="101" y="354" width="6.5" height="9" />
+            <rect x="109" y="354" width="6.5" height="9" />
+            <rect x="117" y="354" width="6.5" height="9" />
+          </g>
+        </g>
+      </svg>
+      <div class="boot-credit">
+        <span class="copyright">Copyright © CodeVanger</span>
+        <img class="publisher" src="/cv-bw.svg" alt="CodeVanger" />
+      </div>
+    </div>
     <div class="background" id="background">
       <div class="desktop-icons" id="desktopIcons"></div>
       <div class="window about-me" id="aboutMe">
@@ -116,8 +305,8 @@
               placeholder="Paste the vacancy requirements here"
             ></textarea>
             <p class="resume-hint">
-              With vacancy text, BM25 selects relevant experience and compresses
-              the PDF to two pages.
+              Paste a vacancy to rank relevant experience and fit your resume on
+              two pages.
             </p>
           </div>
           <div class="resume-field">
@@ -153,6 +342,56 @@
           <p class="status-bar-field" id="resumeFooter"></p>
         </div>
       </div>
+
+      <section
+        id="radio"
+        class="window radio-window"
+        style="display: none"
+        role="dialog"
+        aria-labelledby="radioTitle"
+      >
+        <div class="title-bar">
+          <div class="title-bar-text" id="radioTitle">Vanger Radio</div>
+          <div class="title-bar-controls">
+            <button aria-label="Minimize"></button
+            ><button aria-label="Close"></button>
+          </div>
+        </div>
+        <div class="window-body">
+          <div class="radio-screen">
+            <div class="radio-line">
+              <strong id="radioTrack">VANGER FM</strong
+              ><span id="radioLive">STANDBY</span>
+            </div>
+            <canvas
+              width="600"
+              height="128"
+              id="radioMeter"
+              aria-hidden="true"
+            ></canvas>
+            <div class="radio-line">
+              <span id="radioInfo">Generative radio</span
+              ><span id="radioTime">00:00</span>
+            </div>
+            <progress
+              id="radioPosition"
+              aria-label="Track position"
+              value="0"
+              max="1"
+            ></progress>
+          </div>
+          <div class="radio-controls">
+            <button id="radioPlay" type="button">▶ Play</button>
+            <label for="radioVolume">Volume</label>
+            <input type="range" min="0" max="100" value="45" id="radioVolume" />
+          </div>
+        </div>
+        <div class="status-bar">
+          <p class="status-bar-field" role="status" id="radioStatus">
+            Press Play to join the live broadcast.
+          </p>
+        </div>
+      </section>
 
       <div class="taskbar">
         <button class="pocket-start" id="pocketStart" type="button">

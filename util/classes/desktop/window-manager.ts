@@ -8,29 +8,34 @@ import type {
 import type { SiteAnalyticsService } from '../site/analytics.ts';
 
 export class WindowManager implements WindowManagerApi {
-  readonly configs: readonly Readonly<WindowConfig>[];
-  private readonly windows: readonly ManagedWindow[];
+  readonly configs: WindowConfig[] = [];
+  private readonly windows: ManagedWindow[] = [];
 
   constructor(
     configs: readonly WindowConfig[],
     private readonly taskbarContainer: HTMLElement,
     private readonly analytics: SiteAnalyticsService,
   ) {
-    this.configs = [...configs];
-    this.windows = this.configs.map((config) => ({
-      config,
-      element: requiredElement<HTMLElement>(config.id),
-      state: config.visible ? 'open' : 'closed',
-    }));
-    for (const win of this.windows) {
-      this.setState(win, win.state);
-      this.attachInteractions(win);
-    }
+    this.register(configs);
     this.attachHotkeys();
     document
       .getElementById('pocketStart')
       ?.addEventListener('click', () => this.unfocusAll());
     this.render();
+  }
+
+  register(configs: readonly WindowConfig[]): void {
+    for (const config of configs) {
+      const win: ManagedWindow = {
+        config,
+        element: requiredElement<HTMLElement>(config.id),
+        state: config.visible ? 'open' : 'closed',
+      };
+      this.configs.push(config);
+      this.windows.push(win);
+      this.setState(win, win.state);
+      this.attachInteractions(win);
+    }
   }
 
   focus(id: string, event?: Event): void {
@@ -42,6 +47,7 @@ export class WindowManager implements WindowManagerApi {
     for (const win of this.windows) {
       win.element.classList.toggle('active', win === target);
     }
+    target.element.dispatchEvent(new Event('window:focus'));
     this.render();
   }
 
@@ -126,6 +132,8 @@ export class WindowManager implements WindowManagerApi {
     } else {
       win.element.style.display = 'none';
       win.element.dispatchEvent(new Event('window:hide'));
+      if (newState === 'closed')
+        win.element.dispatchEvent(new Event('window:close'));
       win.element.classList.remove('active');
     }
   }

@@ -9,9 +9,13 @@ export class DesktopLayout {
   constructor(private readonly container: HTMLElement) {}
 
   init(icons: readonly HTMLDivElement[]): void {
+    this.update(icons);
+    this.compactMedia.addEventListener('change', () => this.layout());
+  }
+
+  update(icons: readonly HTMLDivElement[]): void {
     this.icons = [...icons];
     this.layout();
-    this.compactMedia.addEventListener('change', () => this.layout());
   }
 
   get grid(): DesktopGrid {

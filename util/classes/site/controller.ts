@@ -1,3 +1,4 @@
+import { Radio } from '../live/radio.ts';
 import { ClockController } from './clock.ts';
 import { ContentService } from './content.ts';
 import { DesktopIconsController } from '../desktop/icons.ts';
@@ -18,15 +19,15 @@ const WINDOW_CONFIGS: readonly WindowConfig[] = [
   {
     id: 'resume',
     label: 'Resume',
-    icon: 'icons/resume.svg',
+    icon: new URL('../../../icons/resume.svg', import.meta.url).href,
     closable: true,
     minimizable: true,
-    visible: false,
+    visible: true,
   },
   {
     id: 'aboutMe',
     label: 'About me',
-    icon: 'icons/about-me.png',
+    icon: new URL('../../../icons/about-me.png', import.meta.url).href,
     closable: true,
     minimizable: true,
     visible: true,
@@ -37,10 +38,18 @@ const WINDOW_CONFIGS: readonly WindowConfig[] = [
   {
     id: 'aboutProjects',
     label: 'About projects',
-    icon: 'icons/about-projects.png',
+    icon: new URL('../../../icons/about-projects.png', import.meta.url).href,
     closable: true,
     minimizable: true,
     visible: true,
+  },
+  {
+    id: 'radio',
+    label: 'Vanger Radio',
+    icon: new URL('../../../icons/radio.svg', import.meta.url).href,
+    closable: true,
+    minimizable: true,
+    visible: false,
   },
   {
     id: 'dancingCat',
@@ -62,28 +71,36 @@ export class SiteController {
     this.analytics,
   );
 
-  init(): void {
+  async init(): Promise<void> {
     this.analytics.init();
-    void this.content.init();
+    const content = this.content.init();
     this.resume.init();
-    void this.initWindows();
+    const windows = this.initWindows();
     new TabsController(this.analytics);
     new ClockController();
+    await Promise.all([content, windows]);
   }
 
   private async initWindows(): Promise<void> {
     const background = requiredElement<HTMLElement>('background');
     const taskbarContainer = requiredElement<HTMLElement>('taskbarButtons');
     const desktopContainer = requiredElement<HTMLElement>('desktopIcons');
-    const experienceConfigs = await this.experience.createWindows(background);
+
     const manager = new WindowManager(
-      [...WINDOW_CONFIGS, ...experienceConfigs],
+      WINDOW_CONFIGS,
       taskbarContainer,
       this.analytics,
     );
-    new DesktopIconsController(manager, desktopContainer, background).init();
-    if (globalThis.matchMedia('(max-width: 43.75rem)').matches) {
-      manager.focus('aboutMe');
-    }
+    const icons = new DesktopIconsController(
+      manager,
+      desktopContainer,
+      background,
+    );
+    icons.init();
+    new Radio().init();
+    manager.focus('resume');
+    const extra = await this.experience.createWindows(background);
+    manager.register(extra);
+    icons.add(extra);
   }
 }

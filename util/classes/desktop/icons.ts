@@ -1,5 +1,6 @@
 import type {
   DesktopCell,
+  WindowConfig,
   WindowManagerApi,
 } from '../../interfaces/desktop.ts';
 import { DesktopLayout } from './layout.ts';
@@ -19,7 +20,7 @@ export class DesktopIconsController {
   }
 
   init(): void {
-    this.createIcons();
+    this.createIcons(this.manager.configs);
     this.layout.init(this.icons);
     document.addEventListener('keydown', (event) =>
       this.openWithKeyboard(event),
@@ -34,8 +35,13 @@ export class DesktopIconsController {
     );
   }
 
-  private createIcons(): void {
-    for (const config of this.manager.configs) {
+  add(configs: readonly WindowConfig[]): void {
+    this.createIcons(configs);
+    this.layout.update(this.icons);
+  }
+
+  private createIcons(configs: readonly WindowConfig[]): void {
+    for (const config of configs) {
       if (!config.icon) continue;
       const icon = document.createElement('div');
       icon.className = 'desktop-icon';

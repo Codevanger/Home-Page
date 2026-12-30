@@ -1,0 +1,12 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="metal" x2=".3" y2="1"><stop stop-color="white"/><stop offset=".5" stop-color="#e6f4ff"/><stop offset="1" stop-color="#819bbb"/></linearGradient>
+    <radialGradient id="blue" cx=".36" cy=".25" r=".8"><stop stop-color="#aeeaff"/><stop offset=".5" stop-color="#3894ee"/><stop offset="1" stop-color="#082c87"/></radialGradient>
+    <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fffca7"/><stop offset=".6" stop-color="#ffab23"/><stop offset="1" stop-color="#f35a03"/></linearGradient>
+  </defs>
+  <circle cx="29" cy="34" r="26" fill="url(#metal)" stroke="#425c84" stroke-width="2"/>
+  <circle cx="29" cy="34" r="21" fill="url(#blue)" stroke="#fff" stroke-width="2"/>
+  <path d="M23 22L42 34L23 46Z" fill="url(#gold)" stroke="#fffae5" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M44 9Q51 11 54 18M45 3Q57 5 61 17" stroke="#234b7d" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M44 8Q51 10 54 17M45 2.5Q57 4 61 16" stroke="#bef6ff" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+</svg>
